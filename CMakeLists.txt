@@ -16,6 +16,7 @@ endfunction()
 
 add_library(hufflib
     src/Cli.cpp
+    src/FrequencyAnalysis.cpp
 )
 
 target_include_directories(hufflib
