@@ -157,39 +157,36 @@ int runCli(int argc, const char* const argv[], std::ostream& output, std::ostrea
         return kExitInvalidArguments;
     }
 
-    if (parseResult.command.type == CommandType::Help) {
-        output << helpText();
-        return kExitSuccess;
-    }
-
-    if (parseResult.command.type == CommandType::Version) {
-        output << versionText();
-        return kExitSuccess;
-    }
-
     try {
-        if (parseResult.command.type == CommandType::Compress) {
+        switch (parseResult.command.type) {
+        case CommandType::Help:
+            output << helpText();
+            return kExitSuccess;
+
+        case CommandType::Version:
+            output << versionText();
+            return kExitSuccess;
+
+        case CommandType::Compress: {
             Compressor compressor;
             const CompressionStatistics statistics = compressor.compress(parseResult.command.inputPath, parseResult.command.outputPath);
             printCompressionStatistics(output, parseResult.command, statistics);
             return kExitSuccess;
         }
 
-        if (parseResult.command.type == CommandType::Decompress) {
+        case CommandType::Decompress: {
             Decompressor decompressor;
             const DecompressionStatistics statistics = decompressor.decompress(parseResult.command.inputPath, parseResult.command.outputPath);
             printDecompressionStatistics(output, parseResult.command, statistics);
             return kExitSuccess;
         }
 
-        if (parseResult.command.type == CommandType::Info) {
+        case CommandType::Info: {
             const ArchiveInfo info = readArchiveInfo(parseResult.command.inputPath);
             printArchiveInfo(output, info);
             return kExitSuccess;
         }
-
-        error << "Error: command is unavailable\n";
-        return kExitGenericError;
+        }
     } catch (const HuffError& huffError) {
         error << "Error: " << huffError.what() << '\n';
         return huffError.exitCode();
@@ -197,6 +194,9 @@ int runCli(int argc, const char* const argv[], std::ostream& output, std::ostrea
         error << "Error: " << exception.what() << '\n';
         return kExitGenericError;
     }
+
+    error << "Error: invalid command state\n";
+    return kExitGenericError;
 }
 
 }
