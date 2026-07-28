@@ -18,6 +18,7 @@ add_library(hufflib
     src/BitReader.cpp
     src/BitWriter.cpp
     src/Cli.cpp
+    src/FileFormat.cpp
     src/FrequencyAnalysis.cpp
     src/HuffmanTree.cpp
 )
