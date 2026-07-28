@@ -1,9 +1,9 @@
 #include "huff/HuffmanTree.hpp"
 
+#include "huff/CheckedMath.hpp"
+
 #include <cstddef>
-#include <limits>
 #include <queue>
-#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -31,15 +31,6 @@ struct QueueItemGreater {
         return left.sequence > right.sequence;
     }
 };
-
-std::uint64_t checkedAdd(std::uint64_t left, std::uint64_t right)
-{
-    if (left > std::numeric_limits<std::uint64_t>::max() - right) {
-        throw std::overflow_error("frequency sum overflow");
-    }
-
-    return left + right;
-}
 
 }
 

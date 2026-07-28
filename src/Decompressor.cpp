@@ -1,6 +1,7 @@
 #include "huff/Decompressor.hpp"
 
 #include "huff/BitReader.hpp"
+#include "huff/CheckedMath.hpp"
 #include "huff/Error.hpp"
 #include "huff/FileFormat.hpp"
 #include "huff/HuffmanTree.hpp"
@@ -11,10 +12,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <limits>
 #include <memory>
 #include <ostream>
-#include <stdexcept>
 #include <string>
 #include <system_error>
 
@@ -22,24 +21,6 @@ namespace huff {
 namespace {
 
 namespace fs = std::filesystem;
-
-std::uint64_t checkedAdd(std::uint64_t left, std::uint64_t right)
-{
-    if (left > std::numeric_limits<std::uint64_t>::max() - right) {
-        throw std::overflow_error("integer overflow");
-    }
-
-    return left + right;
-}
-
-std::uint64_t checkedMultiply(std::uint64_t left, std::uint64_t right)
-{
-    if (left != 0 && right > std::numeric_limits<std::uint64_t>::max() / left) {
-        throw std::overflow_error("integer overflow");
-    }
-
-    return left * right;
-}
 
 std::uint8_t singleSymbol(const FrequencyTable& frequencies)
 {

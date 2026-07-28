@@ -1,10 +1,10 @@
 #include "huff/FileFormat.hpp"
 
+#include "huff/CheckedMath.hpp"
 #include "huff/Error.hpp"
 
 #include <cstddef>
 #include <istream>
-#include <limits>
 #include <ostream>
 #include <stdexcept>
 
@@ -35,24 +35,6 @@ std::uint8_t readByte(std::istream& input)
     }
 
     return static_cast<std::uint8_t>(value);
-}
-
-std::uint64_t checkedAdd(std::uint64_t left, std::uint64_t right)
-{
-    if (left > std::numeric_limits<std::uint64_t>::max() - right) {
-        throw std::overflow_error("frequency sum overflow");
-    }
-
-    return left + right;
-}
-
-std::uint64_t checkedMultiply(std::uint64_t left, std::uint64_t right)
-{
-    if (left != 0 && right > std::numeric_limits<std::uint64_t>::max() / left) {
-        throw std::overflow_error("integer overflow");
-    }
-
-    return left * right;
 }
 
 }
