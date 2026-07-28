@@ -1,5 +1,7 @@
 #include "huff/FileFormat.hpp"
 
+#include "huff/Error.hpp"
+
 #include <cstddef>
 #include <istream>
 #include <limits>
@@ -26,10 +28,10 @@ std::uint8_t readByte(std::istream& input)
 
     if (value == std::char_traits<char>::eof()) {
         if (input.eof()) {
-            throw std::runtime_error("unexpected end of file");
+            throw HuffError(kExitCorruptFile, "unexpected end of file");
         }
 
-        throw std::runtime_error("error while reading file");
+        throw HuffError(kExitIoError, "error while reading file");
     }
 
     return static_cast<std::uint8_t>(value);
@@ -42,6 +44,15 @@ std::uint64_t checkedAdd(std::uint64_t left, std::uint64_t right)
     }
 
     return left + right;
+}
+
+std::uint64_t checkedMultiply(std::uint64_t left, std::uint64_t right)
+{
+    if (left != 0 && right > std::numeric_limits<std::uint64_t>::max() / left) {
+        throw std::overflow_error("integer overflow");
+    }
+
+    return left * right;
 }
 
 }
@@ -102,26 +113,63 @@ std::uint64_t sumFrequencies(const FrequencyTable& frequencies)
     return sum;
 }
 
+std::uint64_t encodedBitCount(const FrequencyTable& frequencies, const CodeTable& codes)
+{
+    if (countSymbols(frequencies) <= 1) {
+        return 0;
+    }
+
+    std::uint64_t bitCount = 0;
+
+    for (std::size_t symbol = 0; symbol < frequencies.size(); ++symbol) {
+        const std::uint64_t frequency = frequencies[symbol];
+
+        if (frequency == 0) {
+            continue;
+        }
+
+        if (codes[symbol].empty()) {
+            throw std::logic_error("missing Huffman code");
+        }
+
+        bitCount = checkedAdd(bitCount, checkedMultiply(frequency, static_cast<std::uint64_t>(codes[symbol].size())));
+    }
+
+    return bitCount;
+}
+
+std::uint8_t expectedPaddingBits(const FrequencyTable& frequencies, const CodeTable& codes)
+{
+    const std::uint64_t bitCount = encodedBitCount(frequencies, codes);
+    const std::uint8_t remainder = static_cast<std::uint8_t>(bitCount % 8U);
+    return remainder == 0 ? 0 : static_cast<std::uint8_t>(8U - remainder);
+}
+
+std::uint64_t bitstreamByteCount(std::uint64_t bitCount, std::uint8_t paddingBits)
+{
+    return checkedAdd(bitCount, paddingBits) / 8U;
+}
+
 void validateHeader(const FileHeader& header)
 {
     if (header.version != kFileFormatVersion) {
-        throw std::runtime_error("unsupported file format version");
+        throw HuffError(kExitInvalidFormat, "unsupported file format version");
     }
 
     if (header.flags != 0) {
-        throw std::runtime_error("unsupported file flags");
+        throw HuffError(kExitInvalidFormat, "unsupported file flags");
     }
 
     if (header.paddingBits > 7) {
-        throw std::runtime_error("invalid padding bits");
+        throw HuffError(kExitInvalidFormat, "invalid padding bits");
     }
 
     if (header.reserved != 0) {
-        throw std::runtime_error("invalid reserved field");
+        throw HuffError(kExitInvalidFormat, "invalid reserved field");
     }
 
     if (header.symbolCount > 256) {
-        throw std::runtime_error("invalid symbol count");
+        throw HuffError(kExitInvalidFormat, "invalid symbol count");
     }
 }
 
@@ -130,11 +178,11 @@ void validateHeaderAndFrequencies(const FileHeader& header, const FrequencyTable
     validateHeader(header);
 
     if (countSymbols(frequencies) != header.symbolCount) {
-        throw std::runtime_error("symbol count mismatch");
+        throw HuffError(kExitCorruptFile, "symbol count mismatch");
     }
 
     if (sumFrequencies(frequencies) != header.originalSize) {
-        throw std::runtime_error("original size mismatch");
+        throw HuffError(kExitCorruptFile, "original size mismatch");
     }
 }
 
@@ -158,7 +206,7 @@ FileHeader readHeader(std::istream& input)
 {
     for (const char character : kMagic) {
         if (readByte(input) != static_cast<std::uint8_t>(character)) {
-            throw std::runtime_error("invalid file format");
+            throw HuffError(kExitInvalidFormat, "invalid file format");
         }
     }
 
@@ -191,7 +239,7 @@ void writeFrequencyTable(std::ostream& output, const FrequencyTable& frequencies
 FrequencyTable readFrequencyTable(std::istream& input, std::uint16_t symbolCount)
 {
     if (symbolCount > 256) {
-        throw std::runtime_error("invalid symbol count");
+        throw HuffError(kExitInvalidFormat, "invalid symbol count");
     }
 
     FrequencyTable frequencies{};
@@ -201,11 +249,11 @@ FrequencyTable readFrequencyTable(std::istream& input, std::uint16_t symbolCount
         const std::uint64_t frequency = readUint64LE(input);
 
         if (frequency == 0) {
-            throw std::runtime_error("invalid symbol frequency");
+            throw HuffError(kExitCorruptFile, "invalid symbol frequency");
         }
 
         if (frequencies[symbol] != 0) {
-            throw std::runtime_error("duplicate symbol frequency");
+            throw HuffError(kExitCorruptFile, "duplicate symbol frequency");
         }
 
         frequencies[symbol] = frequency;

@@ -19,6 +19,7 @@ add_library(hufflib
     src/BitWriter.cpp
     src/Cli.cpp
     src/Compressor.cpp
+    src/Decompressor.cpp
     src/FileFormat.cpp
     src/FrequencyAnalysis.cpp
     src/HuffmanTree.cpp

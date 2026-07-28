@@ -29,6 +29,9 @@ std::uint64_t readUint64LE(std::istream& input);
 
 std::uint16_t countSymbols(const FrequencyTable& frequencies);
 std::uint64_t sumFrequencies(const FrequencyTable& frequencies);
+std::uint64_t encodedBitCount(const FrequencyTable& frequencies, const CodeTable& codes);
+std::uint8_t expectedPaddingBits(const FrequencyTable& frequencies, const CodeTable& codes);
+std::uint64_t bitstreamByteCount(std::uint64_t bitCount, std::uint8_t paddingBits);
 
 void validateHeader(const FileHeader& header);
 void validateHeaderAndFrequencies(const FileHeader& header, const FrequencyTable& frequencies);

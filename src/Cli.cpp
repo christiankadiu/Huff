@@ -1,6 +1,7 @@
 #include "huff/Cli.hpp"
 
 #include "huff/Compressor.hpp"
+#include "huff/Decompressor.hpp"
 #include "huff/Error.hpp"
 
 #include <exception>
@@ -61,6 +62,15 @@ void printCompressionStatistics(std::ostream& output, const CliCommand& command,
     output << "Space saved:      " << std::fixed << std::setprecision(2) << statistics.spaceSavingPercentage << "%\n";
 }
 
+void printDecompressionStatistics(std::ostream& output, const CliCommand& command, const DecompressionStatistics& statistics)
+{
+    output << "Decompression completed.\n\n";
+    output << "Input file:        " << command.inputPath << '\n';
+    output << "Output file:       " << command.outputPath << '\n';
+    output << "Compressed size:   " << statistics.compressedSize << " bytes\n";
+    output << "Decompressed size: " << statistics.decompressedSize << " bytes\n";
+}
+
 }
 
 std::string versionText()
@@ -73,6 +83,7 @@ std::string helpText()
     return
         "Usage:\n"
         "  huff compress <input_file> <output_file>\n"
+        "  huff decompress <input_file> <output_file>\n"
         "  huff --help\n"
         "  huff --version\n";
 }
@@ -147,6 +158,13 @@ int runCli(int argc, const char* const argv[], std::ostream& output, std::ostrea
             Compressor compressor;
             const CompressionStatistics statistics = compressor.compress(parseResult.command.inputPath, parseResult.command.outputPath);
             printCompressionStatistics(output, parseResult.command, statistics);
+            return kExitSuccess;
+        }
+
+        if (parseResult.command.type == CommandType::Decompress) {
+            Decompressor decompressor;
+            const DecompressionStatistics statistics = decompressor.decompress(parseResult.command.inputPath, parseResult.command.outputPath);
+            printDecompressionStatistics(output, parseResult.command, statistics);
             return kExitSuccess;
         }
 

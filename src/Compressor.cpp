@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <limits>
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -90,47 +89,6 @@ void validateInputOutputPaths(const fs::path& inputPath, const fs::path& outputP
     }
 }
 
-std::uint64_t checkedMultiply(std::uint64_t left, std::uint64_t right)
-{
-    if (left != 0 && right > std::numeric_limits<std::uint64_t>::max() / left) {
-        throw std::overflow_error("encoded bit count overflow");
-    }
-
-    return left * right;
-}
-
-std::uint64_t checkedAdd(std::uint64_t left, std::uint64_t right)
-{
-    if (left > std::numeric_limits<std::uint64_t>::max() - right) {
-        throw std::overflow_error("encoded bit count overflow");
-    }
-
-    return left + right;
-}
-
-std::uint8_t calculatePaddingBits(const FrequencyAnalysis& analysis, const CodeTable& codes)
-{
-    if (analysis.uniqueSymbols <= 1) {
-        return 0;
-    }
-
-    std::uint64_t bitCount = 0;
-
-    for (std::size_t symbol = 0; symbol < analysis.frequencies.size(); ++symbol) {
-        const std::uint64_t frequency = analysis.frequencies[symbol];
-
-        if (frequency == 0) {
-            continue;
-        }
-
-        const std::uint64_t codeLength = static_cast<std::uint64_t>(codes[symbol].size());
-        bitCount = checkedAdd(bitCount, checkedMultiply(frequency, codeLength));
-    }
-
-    const std::uint8_t remainder = static_cast<std::uint8_t>(bitCount % 8U);
-    return remainder == 0 ? 0 : static_cast<std::uint8_t>(8U - remainder);
-}
-
 fs::path temporaryOutputPath(const fs::path& outputPath)
 {
     fs::path temporaryPath = outputPath;
@@ -193,7 +151,7 @@ CompressionStatistics Compressor::compress(const std::filesystem::path& inputPat
 
     const FrequencyAnalysis analysis = analyzeFrequencies(inputPath);
     const HuffmanTree tree(analysis.frequencies);
-    const std::uint8_t paddingBits = calculatePaddingBits(analysis, tree.codes());
+    const std::uint8_t paddingBits = expectedPaddingBits(analysis.frequencies, tree.codes());
 
     FileHeader header;
     header.paddingBits = paddingBits;

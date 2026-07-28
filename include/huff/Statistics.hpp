@@ -11,4 +11,9 @@ struct CompressionStatistics {
     double spaceSavingPercentage = 0.0;
 };
 
+struct DecompressionStatistics {
+    std::uint64_t compressedSize = 0;
+    std::uint64_t decompressedSize = 0;
+};
+
 }
