@@ -18,7 +18,7 @@ void writeByte(std::ostream& output, std::uint8_t value)
     output.put(static_cast<char>(value));
 
     if (!output) {
-        throw std::runtime_error("error while writing file");
+        throw HuffError(kExitIoError, "error while writing file");
     }
 }
 

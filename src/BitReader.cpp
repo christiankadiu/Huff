@@ -1,7 +1,8 @@
 #include "huff/BitReader.hpp"
 
+#include "huff/Error.hpp"
+
 #include <istream>
-#include <stdexcept>
 
 namespace huff {
 
@@ -20,7 +21,7 @@ bool BitReader::readBit(bool& bit)
                 return false;
             }
 
-            throw std::runtime_error("error while reading bitstream");
+            throw HuffError(kExitIoError, "error while reading bitstream");
         }
 
         buffer_ = static_cast<std::uint8_t>(nextByte);

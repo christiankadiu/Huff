@@ -1,7 +1,8 @@
 #include "huff/BitWriter.hpp"
 
+#include "huff/Error.hpp"
+
 #include <ostream>
-#include <stdexcept>
 
 namespace huff {
 
@@ -22,7 +23,7 @@ void BitWriter::writeBit(bool bit)
         output_.put(static_cast<char>(buffer_));
 
         if (!output_) {
-            throw std::runtime_error("error while writing bitstream");
+            throw HuffError(kExitIoError, "error while writing bitstream");
         }
 
         buffer_ = 0;
@@ -46,7 +47,7 @@ std::uint8_t BitWriter::flush()
     output_.put(static_cast<char>(buffer_));
 
     if (!output_) {
-        throw std::runtime_error("error while flushing bitstream");
+        throw HuffError(kExitIoError, "error while flushing bitstream");
     }
 
     const std::uint8_t paddingBits = static_cast<std::uint8_t>(8 - bitCount_);
