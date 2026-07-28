@@ -15,6 +15,8 @@ function(huff_enable_warnings target_name)
 endfunction()
 
 add_library(hufflib
+    src/BitReader.cpp
+    src/BitWriter.cpp
     src/Cli.cpp
     src/FrequencyAnalysis.cpp
     src/HuffmanTree.cpp
