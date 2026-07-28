@@ -1,5 +1,6 @@
 #include "huff/Cli.hpp"
 
+#include "huff/ArchiveInfo.hpp"
 #include "huff/Compressor.hpp"
 #include "huff/Decompressor.hpp"
 #include "huff/Error.hpp"
@@ -71,6 +72,18 @@ void printDecompressionStatistics(std::ostream& output, const CliCommand& comman
     output << "Decompressed size: " << statistics.decompressedSize << " bytes\n";
 }
 
+void printArchiveInfo(std::ostream& output, const ArchiveInfo& info)
+{
+    output << "Format:          HUFF\n";
+    output << "Version:         " << static_cast<int>(info.header.version) << '\n';
+    output << "Original size:   " << info.header.originalSize << " bytes\n";
+    output << "Compressed size: " << info.compressedSize << " bytes\n";
+    output << "Unique symbols:  " << info.header.symbolCount << '\n';
+    output << "Padding bits:    " << static_cast<int>(info.header.paddingBits) << '\n';
+    output << "Table size:      " << info.frequencyTableSize << " bytes\n";
+    output << "Bitstream size:  " << info.bitstreamSize << " bytes\n";
+}
+
 }
 
 std::string versionText()
@@ -84,6 +97,7 @@ std::string helpText()
         "Usage:\n"
         "  huff compress <input_file> <output_file>\n"
         "  huff decompress <input_file> <output_file>\n"
+        "  huff info <input_file>\n"
         "  huff --help\n"
         "  huff --version\n";
 }
@@ -165,6 +179,12 @@ int runCli(int argc, const char* const argv[], std::ostream& output, std::ostrea
             Decompressor decompressor;
             const DecompressionStatistics statistics = decompressor.decompress(parseResult.command.inputPath, parseResult.command.outputPath);
             printDecompressionStatistics(output, parseResult.command, statistics);
+            return kExitSuccess;
+        }
+
+        if (parseResult.command.type == CommandType::Info) {
+            const ArchiveInfo info = readArchiveInfo(parseResult.command.inputPath);
+            printArchiveInfo(output, info);
             return kExitSuccess;
         }
 
