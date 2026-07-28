@@ -15,6 +15,7 @@ function(huff_enable_warnings target_name)
 endfunction()
 
 add_library(hufflib
+    src/ArchiveInfo.cpp
     src/BitReader.cpp
     src/BitWriter.cpp
     src/Cli.cpp
