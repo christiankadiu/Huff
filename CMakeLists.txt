@@ -24,6 +24,7 @@ add_library(hufflib
     src/FileFormat.cpp
     src/FrequencyAnalysis.cpp
     src/HuffmanTree.cpp
+    src/PathUtils.cpp
 )
 
 target_include_directories(hufflib

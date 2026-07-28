@@ -2,79 +2,16 @@
 
 #include "huff/Error.hpp"
 #include "huff/HuffmanTree.hpp"
+#include "huff/PathUtils.hpp"
 
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <stdexcept>
-#include <string>
-#include <system_error>
 
 namespace huff {
 namespace {
-
-namespace fs = std::filesystem;
-
-std::string pathText(const fs::path& path)
-{
-    return path.string();
-}
-
-bool pathExists(const fs::path& path)
-{
-    std::error_code error;
-    const bool exists = fs::exists(path, error);
-
-    if (error) {
-        throw HuffError(kExitGenericError, "unable to inspect path: " + pathText(path));
-    }
-
-    return exists;
-}
-
-bool isRegularFile(const fs::path& path)
-{
-    std::error_code error;
-    const bool regularFile = fs::is_regular_file(path, error);
-
-    if (error) {
-        throw HuffError(kExitGenericError, "unable to inspect path: " + pathText(path));
-    }
-
-    return regularFile;
-}
-
-std::uint64_t fileSizeOf(const fs::path& path)
-{
-    std::error_code error;
-    const std::uintmax_t size = fs::file_size(path, error);
-
-    if (error) {
-        throw HuffError(kExitIoError, "unable to inspect file: " + pathText(path));
-    }
-
-    if (size > std::numeric_limits<std::uint64_t>::max()) {
-        throw HuffError(kExitGenericError, "file is too large: " + pathText(path));
-    }
-
-    return static_cast<std::uint64_t>(size);
-}
-
-void validateInputPath(const fs::path& inputPath)
-{
-    if (inputPath.empty()) {
-        throw HuffError(kExitInvalidArguments, "input path is required");
-    }
-
-    if (!pathExists(inputPath)) {
-        throw HuffError(kExitInputNotFound, "input file does not exist: " + pathText(inputPath));
-    }
-
-    if (!isRegularFile(inputPath)) {
-        throw HuffError(kExitInputNotFound, "input path is not a regular file: " + pathText(inputPath));
-    }
-}
 
 std::uint64_t checkedAdd(std::uint64_t left, std::uint64_t right)
 {
