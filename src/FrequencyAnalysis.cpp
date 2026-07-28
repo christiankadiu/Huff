@@ -1,10 +1,12 @@
 #include "huff/FrequencyAnalysis.hpp"
 
+#include "huff/CheckedMath.hpp"
+#include "huff/Error.hpp"
+#include "huff/PathUtils.hpp"
+
 #include <array>
 #include <cstddef>
 #include <fstream>
-#include <limits>
-#include <stdexcept>
 
 namespace huff {
 
@@ -12,7 +14,7 @@ FrequencyAnalysis analyzeFrequencies(const std::filesystem::path& inputPath)
 {
     std::ifstream input(inputPath, std::ios::binary);
     if (!input) {
-        throw std::runtime_error("unable to open input file");
+        throw HuffError(kExitCannotOpenFile, "unable to open input file: " + pathText(inputPath));
     }
 
     FrequencyAnalysis analysis;
@@ -26,11 +28,7 @@ FrequencyAnalysis analyzeFrequencies(const std::filesystem::path& inputPath)
             continue;
         }
 
-        if (analysis.originalSize > std::numeric_limits<std::uint64_t>::max() - static_cast<std::uint64_t>(bytesRead)) {
-            throw std::overflow_error("input file is too large");
-        }
-
-        analysis.originalSize += static_cast<std::uint64_t>(bytesRead);
+        analysis.originalSize = checkedAdd(analysis.originalSize, static_cast<std::uint64_t>(bytesRead));
 
         for (std::streamsize index = 0; index < bytesRead; ++index) {
             const auto symbol = static_cast<unsigned char>(buffer[static_cast<std::size_t>(index)]);
@@ -39,7 +37,7 @@ FrequencyAnalysis analyzeFrequencies(const std::filesystem::path& inputPath)
     }
 
     if (input.bad()) {
-        throw std::runtime_error("error while reading input file");
+        throw HuffError(kExitIoError, "error while reading input file: " + pathText(inputPath));
     }
 
     for (const std::uint64_t frequency : analysis.frequencies) {
