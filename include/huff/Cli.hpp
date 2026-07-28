@@ -1,13 +1,11 @@
 #pragma once
 
+#include "huff/Error.hpp"
+
 #include <iosfwd>
 #include <string>
 
 namespace huff {
-
-constexpr int kExitSuccess = 0;
-constexpr int kExitGenericError = 1;
-constexpr int kExitInvalidArguments = 2;
 
 enum class CommandType {
     Help,

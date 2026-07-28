@@ -1,5 +1,10 @@
 #include "huff/Cli.hpp"
 
+#include "huff/Compressor.hpp"
+#include "huff/Error.hpp"
+
+#include <exception>
+#include <iomanip>
 #include <ostream>
 #include <string>
 #include <utility>
@@ -46,6 +51,16 @@ CliParseResult invalidResult(std::string message)
     return result;
 }
 
+void printCompressionStatistics(std::ostream& output, const CliCommand& command, const CompressionStatistics& statistics)
+{
+    output << "Compression completed.\n\n";
+    output << "Input file:       " << command.inputPath << '\n';
+    output << "Output file:      " << command.outputPath << '\n';
+    output << "Original size:    " << statistics.originalSize << " bytes\n";
+    output << "Compressed size:  " << statistics.compressedSize << " bytes\n";
+    output << "Space saved:      " << std::fixed << std::setprecision(2) << statistics.spaceSavingPercentage << "%\n";
+}
+
 }
 
 std::string versionText()
@@ -57,6 +72,7 @@ std::string helpText()
 {
     return
         "Usage:\n"
+        "  huff compress <input_file> <output_file>\n"
         "  huff --help\n"
         "  huff --version\n";
 }
@@ -126,8 +142,23 @@ int runCli(int argc, const char* const argv[], std::ostream& output, std::ostrea
         return kExitSuccess;
     }
 
-    error << "Error: command is unavailable\n";
-    return kExitGenericError;
+    try {
+        if (parseResult.command.type == CommandType::Compress) {
+            Compressor compressor;
+            const CompressionStatistics statistics = compressor.compress(parseResult.command.inputPath, parseResult.command.outputPath);
+            printCompressionStatistics(output, parseResult.command, statistics);
+            return kExitSuccess;
+        }
+
+        error << "Error: command is unavailable\n";
+        return kExitGenericError;
+    } catch (const HuffError& huffError) {
+        error << "Error: " << huffError.what() << '\n';
+        return huffError.exitCode();
+    } catch (const std::exception& exception) {
+        error << "Error: " << exception.what() << '\n';
+        return kExitGenericError;
+    }
 }
 
 }
