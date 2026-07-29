@@ -4,7 +4,6 @@ cmake-build-*/
 Dockerfile
 docker-compose.yml
 
-*.md
 LICENSE
 docs/
 samples/
