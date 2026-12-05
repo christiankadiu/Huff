@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <iosfwd>
 
 namespace huff {
 
@@ -13,6 +14,7 @@ struct FrequencyAnalysis {
     std::uint16_t uniqueSymbols = 0;
 };
 
+FrequencyAnalysis analyzeFrequencies(std::istream& input);
 FrequencyAnalysis analyzeFrequencies(const std::filesystem::path& inputPath);
 
 }

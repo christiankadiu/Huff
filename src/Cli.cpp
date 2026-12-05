@@ -4,11 +4,14 @@
 #include "huff/Compressor.hpp"
 #include "huff/Decompressor.hpp"
 #include "huff/Error.hpp"
+#include "huff/PathUtils.hpp"
 
+#include <charconv>
 #include <exception>
 #include <iomanip>
 #include <ostream>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #ifndef HUFF_VERSION
@@ -56,8 +59,8 @@ CliParseResult invalidResult(std::string message)
 void printCompressionStatistics(std::ostream& output, const CliCommand& command, const CompressionStatistics& statistics)
 {
     output << "Compression completed.\n\n";
-    output << "Input file:       " << command.inputPath << '\n';
-    output << "Output file:      " << command.outputPath << '\n';
+    output << "Input file:       " << pathText(command.inputPath) << '\n';
+    output << "Output file:      " << pathText(command.outputPath) << '\n';
     output << "Original size:    " << statistics.originalSize << " bytes\n";
     output << "Compressed size:  " << statistics.compressedSize << " bytes\n";
     output << "Space saved:      " << std::fixed << std::setprecision(2) << statistics.spaceSavingPercentage << "%\n";
@@ -66,8 +69,8 @@ void printCompressionStatistics(std::ostream& output, const CliCommand& command,
 void printDecompressionStatistics(std::ostream& output, const CliCommand& command, const DecompressionStatistics& statistics)
 {
     output << "Decompression completed.\n\n";
-    output << "Input file:        " << command.inputPath << '\n';
-    output << "Output file:       " << command.outputPath << '\n';
+    output << "Input file:        " << pathText(command.inputPath) << '\n';
+    output << "Output file:       " << pathText(command.outputPath) << '\n';
     output << "Compressed size:   " << statistics.compressedSize << " bytes\n";
     output << "Decompressed size: " << statistics.decompressedSize << " bytes\n";
 }
@@ -96,7 +99,7 @@ std::string helpText()
     return
         "Usage:\n"
         "  huff compress <input_file> <output_file>\n"
-        "  huff decompress <input_file> <output_file>\n"
+        "  huff decompress <input_file> <output_file> [--max-output-bytes N]\n"
         "  huff info <input_file>\n"
         "  huff --help\n"
         "  huff --version\n";
@@ -132,7 +135,17 @@ CliParseResult parseCli(int argc, const char* const argv[])
                 return validResult(CommandType::Decompress, argv[2], argv[3]);
             }
 
-            return invalidResult("decompress requires input and output paths");
+            if (argc == 6 && std::string_view(argv[4]) == "--max-output-bytes") {
+                auto result = validResult(CommandType::Decompress, argv[2], argv[3]);
+                const std::string_view value(argv[5]);
+                const auto end = value.data() + value.size();
+                auto parsed = std::from_chars(value.data(), end, result.command.maxOutputBytes);
+                if (parsed.ec != std::errc{} || parsed.ptr != end) {
+                    return invalidResult("--max-output-bytes requires a nonnegative integer in bytes");
+                }
+                return result;
+            }
+            return invalidResult("decompress requires input and output paths and an optional output limit");
         }
 
         if (command == "info") {
@@ -176,7 +189,8 @@ int runCli(int argc, const char* const argv[], std::ostream& output, std::ostrea
 
         case CommandType::Decompress: {
             Decompressor decompressor;
-            const DecompressionStatistics statistics = decompressor.decompress(parseResult.command.inputPath, parseResult.command.outputPath);
+            const DecompressionStatistics statistics = decompressor.decompress(
+                parseResult.command.inputPath, parseResult.command.outputPath, parseResult.command.maxOutputBytes);
             printDecompressionStatistics(output, parseResult.command, statistics);
             return kExitSuccess;
         }

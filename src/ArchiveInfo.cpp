@@ -49,7 +49,7 @@ ArchiveInfo readArchiveInfo(const std::filesystem::path& inputPath)
         throw HuffError(kExitCannotOpenFile, "unable to open input file: " + pathText(inputPath));
     }
 
-    const std::uint64_t compressedSize = fileSizeOf(inputPath);
+    const std::uint64_t compressedSize = inputStreamSize(input);
     const FileHeader header = readHeader(input);
     const FrequencyTable frequencies = readFrequencyTable(input, header.symbolCount);
 

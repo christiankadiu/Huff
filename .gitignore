@@ -4,10 +4,8 @@ cmake-build-*/
 Dockerfile
 docker-compose.yml
 
-LICENSE
 docs/
 samples/
-tests/
 
 .*
 !.gitignore

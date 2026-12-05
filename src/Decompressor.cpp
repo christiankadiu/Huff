@@ -6,6 +6,7 @@
 #include "huff/FileFormat.hpp"
 #include "huff/HuffmanTree.hpp"
 #include "huff/PathUtils.hpp"
+#include "huff/PendingOutput.hpp"
 
 #include <array>
 #include <cstddef>
@@ -15,12 +16,9 @@
 #include <memory>
 #include <ostream>
 #include <string>
-#include <system_error>
 
 namespace huff {
 namespace {
-
-namespace fs = std::filesystem;
 
 std::uint8_t singleSymbol(const FrequencyTable& frequencies)
 {
@@ -70,7 +68,7 @@ std::uint64_t validateBitstreamMetadata(std::uint64_t compressedSize, const File
     return bitCount;
 }
 
-void decodeBitstream(std::istream& input, std::ostream& output, const HuffmanTree& tree, std::uint64_t originalSize, std::uint64_t expectedBitCount, std::uint8_t paddingBits)
+void decodeBitstream(std::istream& input, std::ostream& output, const HuffmanTree& tree, FrequencyTable remaining, std::uint64_t originalSize, std::uint64_t expectedBitCount, std::uint8_t paddingBits)
 {
     const std::shared_ptr<HuffmanNode>& root = tree.root();
 
@@ -107,7 +105,12 @@ void decodeBitstream(std::istream& input, std::ostream& output, const HuffmanTre
         }
 
         if (current->isLeaf()) {
-            output.put(static_cast<char>(static_cast<unsigned char>(current->symbol)));
+            const auto symbol = static_cast<unsigned char>(current->symbol);
+            if (remaining[symbol] == 0) {
+                throw HuffError(kExitCorruptFile, "decoded symbol frequencies do not match archive");
+            }
+            --remaining[symbol];
+            output.put(static_cast<char>(symbol));
 
             if (!output) {
                 throw HuffError(kExitIoError, "error while writing output file");
@@ -151,65 +154,34 @@ DecompressionStatistics makeStatistics(std::uint64_t compressedSize, std::uint64
 
 }
 
-DecompressionStatistics Decompressor::decompress(const std::filesystem::path& inputPath, const std::filesystem::path& outputPath)
+DecompressionStatistics Decompressor::decompress(const std::filesystem::path& inputPath, const std::filesystem::path& outputPath,
+                                                   std::uint64_t maxOutputBytes)
 {
     validateInputOutputPaths(inputPath, outputPath);
 
-    const std::uint64_t compressedSize = fileSizeOf(inputPath);
-    const fs::path temporaryPath = temporaryOutputPath(outputPath);
-
-    if (pathExists(temporaryPath)) {
-        throw HuffError(kExitOutputAlreadyExists, "temporary output file already exists: " + pathText(temporaryPath));
+    std::ifstream input(inputPath, std::ios::binary);
+    if (!input) {
+        throw HuffError(kExitCannotOpenFile, "unable to open input file: " + pathText(inputPath));
     }
-
-    try {
-        std::ifstream input(inputPath, std::ios::binary);
-
-        if (!input) {
-            throw HuffError(kExitCannotOpenFile, "unable to open input file: " + pathText(inputPath));
-        }
-
-        const FileHeader header = readHeader(input);
-        const FrequencyTable frequencies = readFrequencyTable(input, header.symbolCount);
-        validateHeaderAndFrequencies(header, frequencies);
-
-        const HuffmanTree tree(frequencies);
-        const std::uint64_t expectedBitCount = validateBitstreamMetadata(compressedSize, header, frequencies, tree.codes());
-
-        std::ofstream output(temporaryPath, std::ios::binary);
-
-        if (!output) {
-            throw HuffError(kExitCannotOpenFile, "unable to open output file: " + pathText(outputPath));
-        }
-
-        if (header.symbolCount == 1) {
-            writeRepeatedSymbol(output, singleSymbol(frequencies), header.originalSize);
-        } else {
-            decodeBitstream(input, output, tree, header.originalSize, expectedBitCount, header.paddingBits);
-        }
-
-        output.close();
-
-        if (!output) {
-            throw HuffError(kExitIoError, "error while writing output file: " + pathText(outputPath));
-        }
-
-        if (pathExists(outputPath)) {
-            throw HuffError(kExitOutputAlreadyExists, "output file already exists: " + pathText(outputPath));
-        }
-
-        std::error_code renameError;
-        fs::rename(temporaryPath, outputPath, renameError);
-
-        if (renameError) {
-            throw HuffError(kExitIoError, "unable to finalize output file: " + pathText(outputPath));
-        }
-
-        return makeStatistics(compressedSize, header.originalSize);
-    } catch (...) {
-        removeIfExists(temporaryPath);
-        throw;
+    const auto compressedSize = inputStreamSize(input);
+    const FileHeader header = readHeader(input);
+    if (header.originalSize > maxOutputBytes) {
+        throw HuffError(kExitOutputLimit, "declared output exceeds the limit of " +
+                        std::to_string(maxOutputBytes) + " bytes (see --max-output-bytes)");
     }
+    const FrequencyTable frequencies = readFrequencyTable(input, header.symbolCount);
+    validateHeaderAndFrequencies(header, frequencies);
+
+    const HuffmanTree tree(frequencies);
+    const auto bitCount = validateBitstreamMetadata(compressedSize, header, frequencies, tree.codes());
+    PendingOutput pending(outputPath);
+    if (header.symbolCount == 1) {
+        writeRepeatedSymbol(pending.stream(), singleSymbol(frequencies), header.originalSize);
+    } else {
+        decodeBitstream(input, pending.stream(), tree, frequencies, header.originalSize, bitCount, header.paddingBits);
+    }
+    pending.commit();
+    return makeStatistics(compressedSize, header.originalSize);
 }
 
 }

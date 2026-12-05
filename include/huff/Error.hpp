@@ -14,6 +14,7 @@ constexpr int kExitInvalidFormat = 5;
 constexpr int kExitCorruptFile = 6;
 constexpr int kExitOutputAlreadyExists = 7;
 constexpr int kExitIoError = 8;
+constexpr int kExitOutputLimit = 9;
 
 class HuffError : public std::runtime_error {
 public:

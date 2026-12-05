@@ -17,6 +17,11 @@ FrequencyAnalysis analyzeFrequencies(const std::filesystem::path& inputPath)
         throw HuffError(kExitCannotOpenFile, "unable to open input file: " + pathText(inputPath));
     }
 
+    return analyzeFrequencies(input);
+}
+
+FrequencyAnalysis analyzeFrequencies(std::istream& input)
+{
     FrequencyAnalysis analysis;
     std::array<char, 64 * 1024> buffer{};
 
@@ -37,7 +42,7 @@ FrequencyAnalysis analyzeFrequencies(const std::filesystem::path& inputPath)
     }
 
     if (input.bad()) {
-        throw HuffError(kExitIoError, "error while reading input file: " + pathText(inputPath));
+        throw HuffError(kExitIoError, "error while reading input file");
     }
 
     for (const std::uint64_t frequency : analysis.frequencies) {

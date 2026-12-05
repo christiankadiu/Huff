@@ -6,7 +6,9 @@
 #include "huff/FrequencyAnalysis.hpp"
 #include "huff/HuffmanTree.hpp"
 #include "huff/PathUtils.hpp"
+#include "huff/PendingOutput.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -15,20 +17,12 @@
 #include <ostream>
 #include <stdexcept>
 #include <string>
-#include <system_error>
 
 namespace huff {
 namespace {
 
-namespace fs = std::filesystem;
-
-std::uint8_t encodeInputFile(const fs::path& inputPath, std::ostream& output, const CodeTable& codes)
+std::uint8_t encodeInputFile(std::istream& input, std::ostream& output, const CodeTable& codes, FrequencyTable remaining)
 {
-    std::ifstream input(inputPath, std::ios::binary);
-    if (!input) {
-        throw HuffError(kExitCannotOpenFile, "unable to open input file: " + pathText(inputPath));
-    }
-
     BitWriter writer(output);
     std::array<char, 64 * 1024> buffer{};
 
@@ -38,14 +32,21 @@ std::uint8_t encodeInputFile(const fs::path& inputPath, std::ostream& output, co
 
         for (std::streamsize index = 0; index < bytesRead; ++index) {
             const auto symbol = static_cast<unsigned char>(buffer[static_cast<std::size_t>(index)]);
+            if (remaining[symbol] == 0) {
+                throw HuffError(kExitIoError, "input changed during compression");
+            }
+            --remaining[symbol];
             writer.writeBits(codes[symbol]);
         }
     }
 
     if (input.bad()) {
-        throw HuffError(kExitIoError, "error while reading input file: " + pathText(inputPath));
+        throw HuffError(kExitIoError, "error while reading input file");
     }
 
+    if (std::any_of(remaining.begin(), remaining.end(), [](auto count) { return count != 0; })) {
+        throw HuffError(kExitIoError, "input changed during compression");
+    }
     return writer.flush();
 }
 
@@ -69,7 +70,11 @@ CompressionStatistics Compressor::compress(const std::filesystem::path& inputPat
 {
     validateInputOutputPaths(inputPath, outputPath);
 
-    const FrequencyAnalysis analysis = analyzeFrequencies(inputPath);
+    std::ifstream input(inputPath, std::ios::binary);
+    if (!input) {
+        throw HuffError(kExitCannotOpenFile, "unable to open input file: " + pathText(inputPath));
+    }
+    const FrequencyAnalysis analysis = analyzeFrequencies(input);
     const HuffmanTree tree(analysis.frequencies);
     const std::uint8_t paddingBits = expectedPaddingBits(analysis.frequencies, tree.codes());
 
@@ -78,59 +83,21 @@ CompressionStatistics Compressor::compress(const std::filesystem::path& inputPat
     header.originalSize = analysis.originalSize;
     header.symbolCount = countSymbols(analysis.frequencies);
 
-    const fs::path temporaryPath = temporaryOutputPath(outputPath);
+    PendingOutput pending(outputPath);
+    writeHeader(pending.stream(), header);
+    writeFrequencyTable(pending.stream(), analysis.frequencies);
 
-    if (pathExists(temporaryPath)) {
-        throw HuffError(kExitOutputAlreadyExists, "temporary output file already exists: " + pathText(temporaryPath));
+    if (analysis.uniqueSymbols > 1) {
+        input.clear();
+        input.seekg(0);
+        if (!input) {
+            throw HuffError(kExitIoError, "unable to rewind input file: " + pathText(inputPath));
+        }
+        if (encodeInputFile(input, pending.stream(), tree.codes(), analysis.frequencies) != paddingBits) {
+            throw std::logic_error("padding calculation mismatch");
+        }
     }
-
-    try {
-        std::ofstream output(temporaryPath, std::ios::binary);
-
-        if (!output) {
-            throw HuffError(kExitCannotOpenFile, "unable to open output file: " + pathText(outputPath));
-        }
-
-        writeHeader(output, header);
-        writeFrequencyTable(output, analysis.frequencies);
-
-        if (analysis.uniqueSymbols > 1) {
-            const std::uint8_t actualPaddingBits = encodeInputFile(inputPath, output, tree.codes());
-
-            if (actualPaddingBits != paddingBits) {
-                throw std::logic_error("padding calculation mismatch");
-            }
-        }
-
-        output.close();
-
-        if (!output) {
-            throw HuffError(kExitIoError, "error while writing output file: " + pathText(outputPath));
-        }
-
-        if (pathExists(outputPath)) {
-            throw HuffError(kExitOutputAlreadyExists, "output file already exists: " + pathText(outputPath));
-        }
-
-        std::error_code renameError;
-        fs::rename(temporaryPath, outputPath, renameError);
-
-        if (renameError) {
-            throw HuffError(kExitIoError, "unable to finalize output file: " + pathText(outputPath));
-        }
-
-        std::error_code sizeError;
-        const std::uint64_t compressedSize = fs::file_size(outputPath, sizeError);
-
-        if (sizeError) {
-            throw HuffError(kExitIoError, "unable to inspect output file: " + pathText(outputPath));
-        }
-
-        return makeStatistics(analysis.originalSize, compressedSize);
-    } catch (...) {
-        removeIfExists(temporaryPath);
-        throw;
-    }
+    return makeStatistics(analysis.originalSize, pending.commit());
 }
 
 }

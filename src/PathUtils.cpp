@@ -2,6 +2,7 @@
 
 #include "huff/Error.hpp"
 
+#include <istream>
 #include <limits>
 #include <system_error>
 
@@ -11,7 +12,18 @@ namespace fs = std::filesystem;
 
 std::string pathText(const fs::path& path)
 {
-    return path.string();
+    constexpr char hex[] = "0123456789ABCDEF";
+    std::string text;
+    for (const unsigned char byte : path.string()) {
+        if (byte < 0x20 || byte == 0x7F) {
+            text += "\\x";
+            text += hex[byte >> 4];
+            text += hex[byte & 0x0F];
+        } else {
+            text += static_cast<char>(byte);
+        }
+    }
+    return text;
 }
 
 bool pathExists(const fs::path& path)
@@ -66,11 +78,15 @@ std::uint64_t fileSizeOf(const fs::path& path)
     return static_cast<std::uint64_t>(size);
 }
 
-fs::path temporaryOutputPath(const fs::path& outputPath)
+std::uint64_t inputStreamSize(std::istream& input)
 {
-    fs::path temporaryPath = outputPath;
-    temporaryPath += ".tmp";
-    return temporaryPath;
+    input.seekg(0, std::ios::end);
+    const std::streamoff size = input.tellg();
+    input.seekg(0);
+    if (size < 0 || !input) {
+        throw HuffError(kExitIoError, "unable to determine input size");
+    }
+    return static_cast<std::uint64_t>(size);
 }
 
 void removeIfExists(const fs::path& path)
@@ -100,15 +116,14 @@ void validateInputOutputPaths(const fs::path& inputPath, const fs::path& outputP
         throw HuffError(kExitInvalidArguments, "input and output paths are required");
     }
 
-    if (!pathExists(inputPath)) {
-        throw HuffError(kExitInputNotFound, "input file does not exist: " + pathText(inputPath));
-    }
+    validateInputPath(inputPath);
 
-    if (!isRegularFile(inputPath)) {
-        throw HuffError(kExitInputNotFound, "input path is not a regular file: " + pathText(inputPath));
+    std::error_code error;
+    const auto destination = fs::symlink_status(outputPath, error);
+    if (error && error != std::errc::no_such_file_or_directory) {
+        throw HuffError(kExitCannotOpenFile, "unable to inspect output path: " + pathText(outputPath));
     }
-
-    if (pathExists(outputPath)) {
+    if (fs::exists(destination)) {
         if (areSameExistingPath(inputPath, outputPath)) {
             throw HuffError(kExitInvalidArguments, "input and output paths must be different");
         }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "huff/Decompressor.hpp"
 #include "huff/Error.hpp"
 
 #include <iosfwd>
@@ -19,6 +20,7 @@ struct CliCommand {
     CommandType type = CommandType::Help;
     std::string inputPath;
     std::string outputPath;
+    std::uint64_t maxOutputBytes = kDefaultMaxOutputBytes;
 };
 
 struct CliParseResult {
